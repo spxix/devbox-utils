@@ -2,14 +2,11 @@
 set -eo pipefail
 umask 022
 
-# 1. 检查运行用户和配置文件
-if [[ "$(id -u)" != 0 ]]; then
-    echo "请以 root 用户执行。" >&2
-    exit 1
-fi
-
+# 1. 检查配置文件
 script_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
-config_dir="${CODEX_HOME:-/SPXvePFS/users/wndai/.codex}"
+repo_parent="$(CDPATH= cd -- "$script_dir/../.." && pwd -P)"
+default_config_dir="${repo_parent%/}/.codex"
+config_dir="${CODEX_HOME:-$default_config_dir}"
 nvm_version="v0.40.8"
 export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
 
@@ -46,6 +43,7 @@ read_toml_root_string() {
 default_model="$(read_toml_root_string "model" "$script_dir/config.toml")"
 review_model="$(read_toml_root_string "review_model" "$script_dir/config.toml")"
 echo "==> 当前配置模板：$script_dir/config.toml"
+echo "    目标配置目录 (CODEX_HOME): $config_dir"
 echo "    默认模型 (model): ${default_model:-未设置（跟随 Codex 官方默认）}"
 if [[ -n "$review_model" ]]; then
     echo "    审查模型 (review_model): $review_model"
@@ -62,11 +60,20 @@ fi
 temp_dir="$(mktemp -d)"
 trap 'rm -rf -- "$temp_dir"' EXIT
 
-# 2. 安装系统依赖；不用 apt 安装旧版 Node.js
-echo "==> 安装系统依赖"
-apt-get update
-DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    ca-certificates curl git xz-utils bubblewrap
+# 2. 安装或检查系统依赖；root 在 Debian/Ubuntu 下自动安装，非 root 跳过 apt-get
+if [[ "$(id -u)" == 0 ]] && command -v apt-get >/dev/null 2>&1; then
+    echo "==> 安装系统依赖"
+    apt-get update
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        ca-certificates curl git xz-utils bubblewrap
+else
+    for command in curl git xz; do
+        if ! command -v "$command" >/dev/null 2>&1; then
+            echo "缺少依赖：$command。请管理员安装 ca-certificates curl git xz-utils bubblewrap。" >&2
+            exit 1
+        fi
+    done
+fi
 
 # 3. 使用官方安装脚本，通过 Git 安装 nvm；继承当前终端的代理设置
 if [[ ! -s "$NVM_DIR/nvm.sh" || ! -x "$NVM_DIR/nvm-exec" ||
@@ -107,7 +114,7 @@ if ! grep -Fqx -- "$codex_home_line" "$HOME/.bashrc"; then
     cat -- "$temp_dir/bashrc" > "$HOME/.bashrc"
 fi
 
-# 追加启动函数，沿用 setup_cc 的代理检查，避免重复追加。
+# 追加启动函数，沿用 setup_cc_sub2api 的代理检查，避免重复追加。
 if ! grep -Fqx '# setup_codex: Codex CLI VPN wrapper' "$HOME/.bashrc"; then
     cat >> "$HOME/.bashrc" <<'BASHRC'
 

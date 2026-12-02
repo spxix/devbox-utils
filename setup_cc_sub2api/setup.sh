@@ -20,13 +20,20 @@ fi
 temp_dir="$(mktemp -d)"
 trap 'rm -rf -- "$temp_dir"' EXIT
 
-# 2. 检查系统依赖；普通用户不执行 apt-get
-for command in curl git xz tar; do
-    if ! command -v "$command" >/dev/null 2>&1; then
-        echo "缺少依赖：$command。请管理员安装 ca-certificates curl git xz-utils tar。" >&2
-        exit 1
-    fi
-done
+# 2. 安装或检查系统依赖；root 在 Debian/Ubuntu 下自动安装，非 root 跳过 apt-get
+if [[ "$(id -u)" == 0 ]] && command -v apt-get >/dev/null 2>&1; then
+    echo "==> 安装系统依赖"
+    apt-get update
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        ca-certificates curl git xz-utils tar
+else
+    for command in curl git xz tar; do
+        if ! command -v "$command" >/dev/null 2>&1; then
+            echo "缺少依赖：$command。请管理员安装 ca-certificates curl git xz-utils tar。" >&2
+            exit 1
+        fi
+    done
+fi
 
 # 3. 安装 nvm；继承当前终端的代理设置
 if [[ ! -s "$NVM_DIR/nvm.sh" || ! -x "$NVM_DIR/nvm-exec" ||

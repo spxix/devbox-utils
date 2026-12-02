@@ -4,7 +4,7 @@ umask 022
 
 usage() {
     cat <<'EOF'
-用法: bash setup-user.sh [选项]
+用法: bash setup.sh [选项]
 
 选项:
   --hub-version <ver>   指定预安装的 Antigravity Hub Server 版本（默认取最新稳定版）
@@ -52,19 +52,7 @@ done
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
-# 1. 检查系统依赖；普通用户无需 sudo
-dependencies=(curl tar gzip sha512sum grep sed awk od ps pgrep mktemp)
-if [[ "$skip_plugins" -eq 0 ]]; then
-    dependencies+=(git)
-fi
-for dependency in "${dependencies[@]}"; do
-    if ! command -v "$dependency" >/dev/null 2>&1; then
-        echo "缺少系统依赖：$dependency，请由管理员安装后重试。" >&2
-        exit 1
-    fi
-done
-
-# 安装前确认代理已开启
+# 1. 安装前确认代理已开启
 echo "运行前请先开启代理，并确保当前终端已配置代理环境变量。"
 echo "确认代理可用后，按回车继续安装；未开启请按 Ctrl+C 退出。"
 if ! read -r -p "已开启代理，按回车继续：" </dev/tty; then
@@ -76,7 +64,29 @@ temp_dir="$(mktemp -d)"
 trap 'rm -rf -- "$temp_dir"' EXIT
 binary_path="$HOME/.local/bin/agy"
 
-# 2. 下载并执行官方安装器，不需要 Node.js
+# 2. 安装或检查系统依赖；Antigravity CLI 与 SSH Hub Server 使用原生二进制，不需要 Node.js
+if [[ "$(id -u)" == 0 ]] && command -v apt-get >/dev/null 2>&1; then
+    echo "==> 安装系统依赖"
+    packages=(ca-certificates curl git coreutils tar gzip grep sed procps util-linux)
+    if ! command -v awk >/dev/null 2>&1; then
+        packages+=(mawk)
+    fi
+    apt-get update
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${packages[@]}"
+else
+    dependencies=(curl tar gzip sha512sum grep sed awk od ps pgrep mktemp)
+    if [[ "$skip_plugins" -eq 0 ]]; then
+        dependencies+=(git)
+    fi
+    for dependency in "${dependencies[@]}"; do
+        if ! command -v "$dependency" >/dev/null 2>&1; then
+            echo "缺少系统依赖：$dependency，请由管理员安装后重试。" >&2
+            exit 1
+        fi
+    done
+fi
+
+# 3. 下载并执行官方安装器
 echo "==> 下载 Antigravity CLI 官方安装脚本"
 curl -fSL --retry 5 --retry-all-errors --connect-timeout 20 --max-time 180 \
     "https://antigravity.google/cli/install.sh" \
@@ -86,7 +96,7 @@ bash -n "$temp_dir/install-agy.sh"
 echo "==> 安装 Antigravity CLI，正在获取平台二进制包，请耐心等待"
 bash "$temp_dir/install-agy.sh"
 
-# 3. 验证安装，不启动登录
+# 4. 验证安装，不启动登录
 echo "==> 验证安装"
 if [[ ! -x "$binary_path" ]]; then
     echo "未找到可执行文件：$binary_path" >&2
@@ -97,11 +107,11 @@ if ! "$binary_path" --version; then
     exit 1
 fi
 
-# 4. 由 CLI 管理 shell 配置；已有二进制时官方安装器会提前返回
+# 5. 由 CLI 管理 shell 配置；已有二进制时官方安装器会提前返回
 echo "==> 检查 shell 命令路径"
 "$binary_path" install --skip-aliases
 
-# 追加启动函数，沿用 setup_cc 的代理检查，避免重复追加。
+# 追加启动函数，沿用 setup_cc_sub2api 的代理检查，避免重复追加。
 touch "$HOME/.bashrc"
 if ! grep -Fqx '# setup_agy: Antigravity CLI VPN wrapper' "$HOME/.bashrc"; then
     cat >> "$HOME/.bashrc" <<'BASHRC'
@@ -119,11 +129,11 @@ agy() {
 BASHRC
 fi
 
-# 5. 配置 Antigravity Desktop SSH 远端代理钩子并预下载 Hub Server
+# 6. 配置 Antigravity Desktop SSH 远端代理钩子并预下载 Hub Server
 echo "==> 配置 Antigravity Desktop SSH 远端环境"
 bash "$script_dir/setup-ssh-server.sh" --no-confirm "${ssh_server_args[@]}"
 
-# 6. 安装 Deoxys 插件（与 setup_codex / setup_cc 保持一致）
+# 7. 安装 Deoxys 插件（与 setup_codex / setup_cc_sub2api 保持一致）
 if [[ "$skip_plugins" -eq 0 ]]; then
     echo "==> 安装 Deoxys 插件"
     AGY_BIN="$binary_path" bash "$script_dir/setup-plugins.sh"

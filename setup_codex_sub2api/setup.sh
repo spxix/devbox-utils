@@ -2,12 +2,7 @@
 set -eo pipefail
 umask 022
 
-# 1. 检查运行用户和配置文件
-if [[ "$(id -u)" != 0 ]]; then
-    echo "请以 root 用户执行。" >&2
-    exit 1
-fi
-
+# 1. 检查配置文件
 script_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 config_dir="${CODEX_HOME:-$HOME/.codex}"
 nvm_version="v0.40.8"
@@ -31,11 +26,20 @@ fi
 temp_dir="$(mktemp -d)"
 trap 'rm -rf -- "$temp_dir"' EXIT
 
-# 2. 安装系统依赖；不用 apt 安装旧版 Node.js
-echo "==> 安装系统依赖"
-apt-get update
-DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    ca-certificates curl git xz-utils bubblewrap
+# 2. 安装或检查系统依赖；root 在 Debian/Ubuntu 下自动安装，非 root 跳过 apt-get
+if [[ "$(id -u)" == 0 ]] && command -v apt-get >/dev/null 2>&1; then
+    echo "==> 安装系统依赖"
+    apt-get update
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        ca-certificates curl git xz-utils bubblewrap
+else
+    for command in curl git xz; do
+        if ! command -v "$command" >/dev/null 2>&1; then
+            echo "缺少依赖：$command。请管理员安装 ca-certificates curl git xz-utils bubblewrap。" >&2
+            exit 1
+        fi
+    done
+fi
 
 # 3. 使用官方安装脚本，通过 Git 安装 nvm；继承当前终端的代理设置
 if [[ ! -s "$NVM_DIR/nvm.sh" || ! -x "$NVM_DIR/nvm-exec" ||

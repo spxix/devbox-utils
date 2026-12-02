@@ -2,8 +2,7 @@
 
 在 Linux 上安装 Google Antigravity CLI（命令为 `agy`），并同时完成 Antigravity
 桌面端 **Connect to SSH Host** 所需的远端代理环境与 `~/.antigravity-hub-server`
-预安装。沿用 `../setup_codex/` 的 root / 普通用户双入口，通过
-[官方安装器](https://antigravity.google/cli/install.sh) 和官方发布源获取原生二进制，
+预安装。通过 [官方安装器](https://antigravity.google/cli/install.sh) 和官方发布源获取原生二进制，
 不需要 nvm、Node.js 或 npm。
 
 本目录负责安装 CLI、SSH Hub Server 运行环境以及 Deoxys 插件集合，不预置登录凭据、
@@ -11,15 +10,14 @@
 
 ## 文件说明
 
-- `setup-root.sh`：Debian / Ubuntu root 入口，安装系统依赖、CLI、SSH 远端环境及 Deoxys 插件。
-- `setup-user.sh`：普通用户入口，要求系统依赖已安装，不使用 sudo。
+- `setup.sh`：统一入口，安装 CLI、SSH 远端环境及 Deoxys 插件；以 root 在 Debian / Ubuntu 下执行时自动安装系统依赖，非 root 执行时跳过 `apt-get` 并检查依赖。
 - `setup-ssh-server.sh`：可独立运行的 SSH 远端配置脚本，负责写入 `~/.bashrc` 顶部
   SSH 代理钩子并预装 `~/.antigravity-hub-server`。
 - `setup-plugins.sh`：可独立运行的 Deoxys 插件安装脚本，负责克隆或更新
-  `~/.local/share/Deoxys`，并将与 `setup_codex` / `setup_cc` 一致的 14 个插件分别安装到
+  `~/.local/share/Deoxys`，并将与 `setup_codex` / `setup_cc_sub2api` 一致的 14 个插件分别安装到
   `~/.gemini/config/plugins/`。
 
-`setup-root.sh` 与 `setup-user.sh` 会自动调用 `setup-ssh-server.sh` 和 `setup-plugins.sh`；
+`setup.sh` 会自动调用 `setup-ssh-server.sh` 和 `setup-plugins.sh`；
 仅需修复/升级 SSH 远端环境或同步 Deoxys 插件时，也可单独运行对应脚本。
 
 ## 安装前准备
@@ -27,7 +25,7 @@
 需要 Linux x86_64 或 ARM64（glibc 2.26+）、Bash，以及已开启的代理。脚本会继承当前
 终端的代理环境变量，安装前要求按回车确认代理可用；没有交互终端时取消安装。
 
-普通用户安装前，由管理员准备以下系统依赖（Debian / Ubuntu）：
+以 root 在 Debian / Ubuntu 下运行时会自动安装系统依赖；普通用户安装前，由管理员准备以下系统依赖：
 
 ```bash
 apt-get update
@@ -35,9 +33,9 @@ apt-get install -y --no-install-recommends ca-certificates curl git coreutils ta
 ```
 
 请使用实际运行 `agy` 或供桌面端 SSH 登录的用户执行安装。CLI 二进制位于该用户的
-`~/.local/bin/agy`，SSH Hub Server 位于 `~/.antigravity-hub-server/`；root 入口
+`~/.local/bin/agy`，SSH Hub Server 位于 `~/.antigravity-hub-server/`；以 root 运行时
 同样安装到 root 自己的用户目录，不是为所有用户进行全局安装。普通用户已有系统依赖时，
-直接运行 `setup-user.sh` 即可。
+直接运行 `setup.sh` 即可。
 
 ## 安装与启动
 
@@ -45,9 +43,7 @@ apt-get install -y --no-install-recommends ca-certificates curl git coreutils ta
 
 ```bash
 cd setup_agy
-bash setup-user.sh       # 普通用户，系统依赖已准备好
-# 或
-bash setup-root.sh       # root，包含系统依赖安装
+bash setup.sh
 source ~/.bashrc
 agy --version
 ```
@@ -55,9 +51,9 @@ agy --version
 常用可选参数：
 
 ```bash
-bash setup-root.sh --hub-version 2.34.0     # 指定预安装的桌面端 Hub Server 版本
-bash setup-root.sh --skip-hub-download      # 仅写 SSH 代理钩子，跳过 Hub Server 预下载
-bash setup-root.sh --skip-plugins           # 跳过 Deoxys 插件安装
+bash setup.sh --hub-version 2.34.0          # 指定预安装的桌面端 Hub Server 版本
+bash setup.sh --skip-hub-download           # 仅写 SSH 代理钩子，跳过 Hub Server 预下载
+bash setup.sh --skip-plugins                # 跳过 Deoxys 插件安装
 bash setup-ssh-server.sh --version 2.34.0   # 仅单独配置/更新桌面端 SSH 远端环境
 bash setup-plugins.sh                       # 仅单独安装/更新 14 个 Deoxys 插件
 ```
@@ -72,7 +68,7 @@ bash setup-plugins.sh                       # 仅单独安装/更新 14 个 Deox
 
 脚本随后向 `~/.bashrc` 追加 `agy` 包装函数，并清除同名别名；重复安装不会重复
 追加。加载 `.bashrc` 后，每次执行 `agy`（包括带参数的命令）都先进行与
-`setup_cc` 相同的 Google HTTP 响应检查，最多等待 5 秒。检查失败时提示
+`setup_cc_sub2api` 相同的 Google HTTP 响应检查，最多等待 5 秒。检查失败时提示
 “VPN 未生效，不能使用 agy”并返回非零状态，通过后用 `command agy "$@"` 启动
 PATH 中的 CLI。该检查只判断响应首行是否包含 `200`，不直接检测 VPN 进程，
 也不保证模型服务可用；直接调用二进制或未加载 `.bashrc` 的 shell 不经过此检查。
@@ -123,7 +119,7 @@ agy
 需要类似 `CODEX_HOME` 的目录覆盖时，当前 CLI 提供 `--gemini_dir` 参数：
 
 ```bash
-agy --gemini_dir=/SPXvePFS/users/wndai/.agy
+agy --gemini_dir=/path/to/persistent/.agy
 ```
 
 该目录是数据根目录，其下使用 `antigravity-cli/` 保存 CLI 设置和运行数据，使用
@@ -143,7 +139,7 @@ agy --gemini_dir=/SPXvePFS/users/wndai/.agy
 只检查脚本语法，不执行安装：
 
 ```bash
-bash -n setup-root.sh setup-user.sh setup-ssh-server.sh setup-plugins.sh
+bash -n setup.sh setup-ssh-server.sh setup-plugins.sh
 ```
 
 安装完成后可执行 `~/.local/bin/agy --version` 验证 CLI 二进制。

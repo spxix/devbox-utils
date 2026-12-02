@@ -1,10 +1,10 @@
-# Claude Code 安装配置（Sub2API 登录）
+# Claude Code 安装与 Sub2API 配置
 
-参考 `../setup_codex/` 的普通用户安装流程，在 Debian / Ubuntu 上通过 nvm、Node.js 24 和 npm 安装 Claude Code，并应用本地 Sub2API 认证配置和 Deoxys 插件。
+本目录适用于**使用 Sub2API** 的场景：在 Debian / Ubuntu 上通过 nvm、Node.js 24 和 npm 安装 Claude Code 和 Deoxys 插件，并在安装配置时直接将本地准备的 **Sub2API 凭据与配置（`settings.json`）** 预先写入目标目录。
 
 ## 安装前准备
 
-管理员需提前安装 `ca-certificates curl git xz-utils tar`。使用自己的 Linux 用户执行脚本，不需要 sudo；默认使用该用户的 `~/.nvm`。
+请使用实际运行 Claude Code 的用户执行 `setup.sh`：以 root 在 Debian / Ubuntu 下执行时会自动安装 `ca-certificates curl git xz-utils tar`，非 root 执行时需由管理员提前安装这些依赖。默认使用当前用户的 `~/.nvm`。注意：Claude Code 官方限制 root 用户使用 `--dangerously-skip-permissions`，如需该模式请使用普通用户。
 
 本目录的 `settings.json` 是本机配置，包含认证信息，已加入 `.gitignore`。需要提供新的认证配置时创建该文件；使用已有配置或终端环境变量时，可以不创建、留空或填写 `{}`：
 
@@ -20,7 +20,7 @@ chmod 600 settings.json
 先开启当前终端的代理，再在本目录执行：
 
 ```bash
-bash setup-user.sh
+bash setup.sh
 source ~/.bashrc
 claude
 ```
@@ -37,7 +37,7 @@ claude
 
 ```bash
 export CLAUDE_CONFIG_DIR=/path/to/claude-config
-bash setup-user.sh
+bash setup.sh
 source ~/.bashrc
 claude
 ```
@@ -49,7 +49,7 @@ claude
 不执行安装的本地检查：
 
 ```bash
-bash -n setup-user.sh
+bash -n setup.sh
 python3 -c 'import json; json.load(open("settings.example.json"))'
 ```
 

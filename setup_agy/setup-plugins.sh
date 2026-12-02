@@ -11,7 +11,7 @@ if [[ ! -x "$agy_bin" ]]; then
     exit 1
 fi
 
-# 1. 下载或更新本地 Deoxys 仓库（与 setup_cc 共用目录）
+# 1. 下载或更新本地 Deoxys 仓库（与 setup_cc_sub2api 共用目录）
 if [[ -d "$marketplace_dir/.git" ]]; then
     git -C "$marketplace_dir" pull --ff-only
 else
